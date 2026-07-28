@@ -22,12 +22,9 @@
   --dc-radius-md: 12px;
 }
 
-html,
-body {
-  background: var(--dc-bg-deep);
-}
-
 .dc-companion-page {
+  min-height: 100vh;
+  min-height: 100dvh;
   background: linear-gradient(165deg, var(--dc-bg-deep) 0%, var(--dc-bg-mid) 45%, var(--dc-bg-soft) 100%);
   color: var(--dc-text);
 }
