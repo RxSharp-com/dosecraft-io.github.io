@@ -478,7 +478,7 @@ function InfusionArcade({ initialDrug, returnHome = false }) {
   const pointerRef = useRef({ x: CANVAS_W / 2, y: CANVAS_H / 2 });
   const splashTimerRef = useRef(null);
   // gameplayFrozenRef: read by the RAF loop (closure can't read React state).
-  // Kept in sync with isPaused || showTutorial via useEffect below.
+  // Kept in sync with any overlay that should freeze arcade gameplay via syncGameplayFrozenRef().
   const gameplayFrozenRef = useRef(false);
 
   // If a drug name was passed via URL param, find its index (default 0)
@@ -500,10 +500,43 @@ function InfusionArcade({ initialDrug, returnHome = false }) {
   const [showNav, setShowNav] = useState(false);
   const [showAboutPanel, setShowAboutPanel] = useState(false);
 
+  function isGameplayOverlayOpen(paused, tutorial, settings, nav, about) {
+    return paused || tutorial || settings || nav || about;
+  }
+
+  // Immediate freeze for the RAF loop; useEffect keeps the ref in sync after state updates.
+  function pauseGameForOverlay() {
+    gameplayFrozenRef.current = true;
+  }
+
+  function syncGameplayFrozenRef(paused, tutorial, settings, nav, about) {
+    gameplayFrozenRef.current = isGameplayOverlayOpen(paused, tutorial, settings, nav, about);
+  }
+
   function closeOverlays() {
     setShowSettings(false);
     setShowNav(false);
     setShowAboutPanel(false);
+  }
+
+  function openNavMenu() {
+    pauseGameForOverlay();
+    setShowSettings(false);
+    setShowAboutPanel(false);
+    setShowNav(true);
+  }
+
+  function openSettingsMenu() {
+    pauseGameForOverlay();
+    setShowNav(false);
+    setShowAboutPanel(false);
+    setShowSettings(true);
+  }
+
+  function openAboutPanelFromNav() {
+    pauseGameForOverlay();
+    setShowNav(false);
+    setShowAboutPanel(true);
   }
 
   function toggleMusic() {
@@ -587,10 +620,10 @@ function InfusionArcade({ initialDrug, returnHome = false }) {
   // The overlay can also be re-opened any time via the pause menu.
   const [showTutorial, setShowTutorial] = useState(false);
 
-  // Sync the ref the RAF loop reads — runs after every render where either changes.
+  // Sync the ref the RAF loop reads — runs after every render where any overlay flag changes.
   useEffect(() => {
-    gameplayFrozenRef.current = isPaused || showTutorial;
-  }, [isPaused, showTutorial]);
+    syncGameplayFrozenRef(isPaused, showTutorial, showSettings, showNav, showAboutPanel);
+  }, [isPaused, showTutorial, showSettings, showNav, showAboutPanel]);
 
   // Returns a localStorage key for the tutorial. For IVIG, includes the
   // current wave so Wave 0 seen ≠ Wave 1 seen.
@@ -600,7 +633,10 @@ function InfusionArcade({ initialDrug, returnHome = false }) {
     return `dosecraft_tutorial_seen_${(gameType || "").replace(/[^a-z0-9]/gi, "_")}${waveSuffix}`;
   }
 
-  function openTutorial() { setShowTutorial(true); }
+  function openTutorial() {
+    pauseGameForOverlay();
+    setShowTutorial(true);
+  }
 
   function closeTutorial(gameType, wave) {
     try { localStorage.setItem(getTutorialKey(gameType, wave), "true"); } catch (e) {}
@@ -2234,7 +2270,7 @@ function InfusionArcade({ initialDrug, returnHome = false }) {
 
     const loop = () => {
       const s = stateRef.current; if (!s) return;
-      // gameplayFrozen: pause overlay OR tutorial overlay is open.
+      // gameplayFrozen: pause overlay, tutorial, or in-game menu/settings/about overlay is open.
       // When frozen: draw current state but skip all update/collision/spawn logic.
       // The real infusion timer runs in a setInterval and is unaffected.
       const frozen = gameplayFrozenRef.current;
@@ -2408,7 +2444,7 @@ function InfusionArcade({ initialDrug, returnHome = false }) {
       <button
         type="button"
         aria-label="Open navigation menu"
-        onClick={() => { setShowSettings(false); setShowAboutPanel(false); setShowNav(true); }}
+        onClick={openNavMenu}
         style={makeBtnStyle("icon", col)}
       >
         <span aria-hidden="true">☰</span>
@@ -2430,7 +2466,7 @@ function InfusionArcade({ initialDrug, returnHome = false }) {
       <button
         type="button"
         aria-label="Open settings"
-        onClick={() => { setShowNav(false); setShowAboutPanel(false); setShowSettings(true); }}
+        onClick={openSettingsMenu}
         style={makeBtnStyle("icon", col)}
       >
         <span aria-hidden="true">⚙</span>
@@ -2532,7 +2568,7 @@ function InfusionArcade({ initialDrug, returnHome = false }) {
               else setScreen("intro");
             }} />
           )}
-          <BigBtn label="About Dosecraft" onClick={() => { setShowNav(false); setShowAboutPanel(true); }} />
+          <BigBtn label="About Dosecraft" onClick={openAboutPanelFromNav} />
           <BigBtn label="Share feedback" onClick={() => { closeOverlays(); handleFeedback(); }} kind="ghost" />
           <ShareBtn label="Share Dosecraft" />
           {typeof window.DOSECRAFT_isModuleEnabled === "function"
@@ -3351,10 +3387,25 @@ function InfusionArcade({ initialDrug, returnHome = false }) {
   };
 
   // ── PAUSE HANDLERS ───────────────────────────────────────────────────────
-  function handlePause() { setIsPaused(true); setPausePanel("main"); }
-  function handleResume() { setIsPaused(false); setPausePanel("main"); }
-  function handlePauseAbout() { setIsPaused(true); setPausePanel("about"); }
-  function handlePauseHowToPlay() { setIsPaused(true); setPausePanel("howToPlay"); }
+  function handlePause() {
+    pauseGameForOverlay();
+    setIsPaused(true);
+    setPausePanel("main");
+  }
+  function handleResume() {
+    setIsPaused(false);
+    setPausePanel("main");
+  }
+  function handlePauseAbout() {
+    pauseGameForOverlay();
+    setIsPaused(true);
+    setPausePanel("about");
+  }
+  function handlePauseHowToPlay() {
+    pauseGameForOverlay();
+    setIsPaused(true);
+    setPausePanel("howToPlay");
+  }
   function handleReturnToCompanion() {
     // Leaves the current round but preserves the infusion session entirely.
     setIsPaused(false);
